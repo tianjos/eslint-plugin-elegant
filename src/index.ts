@@ -16,6 +16,7 @@ import noElseAfterThrow from './rules/no-else-after-throw';
 import noGettersSetters from './rules/no-getters-setters';
 import noInstanceof from './rules/no-instanceof';
 import noInterpolatedLogMessage from './rules/no-interpolated-log-message';
+import noIoInLoop from './rules/no-io-in-loop';
 import noLogicInConstructor from './rules/no-logic-in-constructor';
 import noNull from './rules/no-null';
 import noGenericError from './rules/no-generic-error';
@@ -68,6 +69,7 @@ const rules = {
   'no-collection-internals': noCollectionInternals,
   'no-trivial-constant': noTrivialConstant,
   'no-anemic-type': noAnemicType,
+  'no-io-in-loop': noIoInLoop,
 };
 
 type Plugin = {
@@ -155,6 +157,20 @@ plugin.configs.starter = {
 };
 
 /**
+ * The rules that read types, which every other config leaves out. Without type
+ * information in `parserOptions` they cannot run at all, and ESLint fails on
+ * the first file, so a project opts in on top of a preset once its parser is
+ * set up for it.
+ */
+plugin.configs.typed = {
+  name: 'elegant/typed',
+  plugins: { elegant: plugin },
+  rules: {
+    'elegant/no-io-in-loop': 'error',
+  },
+};
+
+/**
  * Every rule this plugin ships, off. For files nobody writes by hand: a
  * migration the TypeORM CLI scaffolds, a build script that talks to an
  * operator through `console`. Derived from `rules` here rather than listed in
@@ -173,7 +189,7 @@ plugin.configs.off = {
  * The rules a spec legitimately trips, off — and only those.
  *
  * Which ones those are is a measurement, not a taste: over the corpus in
- * "Adopting on an existing codebase", these twelve are the rules that fire
+ * "Adopting on an existing codebase", these thirteen are the rules that fire
  * inside test files, each for a reason that holds there and nowhere else. A
  * mock has to assert a type over a partial object, a fixture mirrors a
  * nullable column, `make*(withRefunds: true)` names the scenario under test,
@@ -181,7 +197,8 @@ plugin.configs.off = {
  * unwraps to, `Competence.create('2026-04').toString()`, which is how a value
  * object is tested, and a fixture builds the arrays a repository returns and an
  * assertion picks them apart: `expect(rows[0])`. A spec names the dates its
- * scenario happens on, `const OCTOBER = Competence.create('2026-10')`.
+ * scenario happens on, `const OCTOBER = Competence.create('2026-10')`. It
+ * also seeds its rows one insert at a time, over the handful it needs.
  *
  * The rules kept out of this list are kept out on purpose. `max-class-fields`,
  * `max-returns`, `no-static-members` and the rest report zero times in specs
@@ -204,6 +221,7 @@ plugin.configs.tests = {
     'elegant/no-bare-collection': 'off',
     'elegant/no-collection-internals': 'off',
     'elegant/no-trivial-constant': 'off',
+    'elegant/no-io-in-loop': 'off',
   },
 };
 

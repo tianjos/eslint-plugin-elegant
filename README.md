@@ -77,8 +77,8 @@ A complete, copy-pasteable example (including those overrides) lives in
 
 ## Rules
 
-The plugin exports four configs. Two are presets — `recommended` and `starter`
-— carrying every rule below plus one native one,
+The plugin exports five configs. Two are presets — `recommended` and `starter`
+— carrying every rule below but the typed one, plus one native rule,
 [`no-else-return`](https://eslint.org/docs/latest/rules/no-else-return):
 
 - **`recommended`** — the severities in the table below. What the plugin
@@ -86,7 +86,9 @@ The plugin exports four configs. Two are presets — `recommended` and `starter`
 - **`starter`** — the same rules with the four heaviest demoted, for adopting
   on a codebase that already exists. See
   [Adopting on an existing codebase](#adopting-on-an-existing-codebase).
-- **`tests`** — an override, not a preset: the twelve rules a spec legitimately
+- **`typed`** — an addition to a preset: the rules that read types, which need
+  type information in the parser. See [`no-io-in-loop`](#no-io-in-loop).
+- **`tests`** — an override, not a preset: the thirteen rules a spec legitimately
   trips, off. See [Relaxing rules in test files](#relaxing-rules-in-test-files).
 - **`off`** — an override too: every rule disabled, for generated files. See
   [Generated and scaffolded files](#generated-and-scaffolded-files).
@@ -122,6 +124,7 @@ The plugin exports four configs. Two are presets — `recommended` and `starter`
 | [`elegant/no-collection-internals`](#no-collection-internals) | custom | Positional reads and `map`/`filter`/`reduce`/... over a collection that is not the class's own state | `error` |
 | [`elegant/no-anemic-type`](#no-anemic-type) | custom | Data types that `minFunctions` or more free functions in the same file take as their first parameter | `warn` (minFunctions 2) |
 | [`elegant/no-trivial-constant`](#no-trivial-constant) | custom | Module constants that only name an empty collection or a value object built from literals | `error` |
+| [`elegant/no-io-in-loop`](#no-io-in-loop) | custom | Queries and external calls that run once per item of a loop, including inside the methods it calls | `typed` only (`error`) |
 | [`no-else-return`](#no-else-return) | native | An `else` branch when the `then` branch always returns (`allowElseIf: false`)   | `error`       |
 
 ### Rule details
@@ -1574,6 +1577,85 @@ Methods of a class are not counted, because they already live with their data.
 **Why `warn`.** "Two functions" is a threshold, so the rule ships at `warn` like
 the other thresholds. Configurable via `{ minFunctions: number }` (default `2`).
 
+#### `no-io-in-loop`
+
+A query inside a loop costs one round trip per item. It passes review because
+the file at hand is small, and it passes tests because the fixture has three
+rows. The query is rarely visible either: the loop calls a method, and the
+method queries.
+
+```ts
+// before: two queries per pair, neither of them in sight
+for (const pair of pairs) {
+  const total = await this.sumByPair(em, pair);
+  await this.domainEvents.record(em, toEvent(pair, total));
+}
+
+// after: two queries for any number of pairs
+const totals = await this.sumByPairs(em, pairs);
+await this.domainEvents.recordMany(em, pairs.map((pair) => toEvent(pair, totals)));
+```
+
+**It needs type information**, so it is not in `recommended` or `starter`:
+without it ESLint fails on the first file. Add `typed` on top of a preset:
+
+```js
+{
+  files: ['src/**/*.ts'],
+  languageOptions: {
+    parser,
+    parserOptions: {
+      projectService: true,
+      tsconfigRootDir: import.meta.dirname,
+    },
+  },
+  plugins: { elegant },
+  rules: {
+    ...elegant.configs.recommended.rules,
+    ...elegant.configs.typed.rules,
+  },
+}
+```
+
+**What counts as I/O.** An asynchronous call declared by one of these packages,
+however many of your own methods away it is:
+
+| Option | Default | Reported as |
+| --- | --- | --- |
+| `query` | `pg`, `typeorm` | a query per item |
+| `external` | `@nestjs/axios`, `@smithy` (the AWS SDK), `axios`, `undici`, and the global `fetch` | an external call per item |
+| `limiters` | `bottleneck`, `p-limit`, `p-queue` | not reported: external calls under one of these are allowed |
+
+What you configure is added to the defaults. A name covers a package, or every
+package in a scope:
+`'elegant/no-io-in-loop': ['error', { query: ['mysql2'], external: ['@acme'] }]`.
+
+**What counts as a loop.** `for...of`, `for...in`, a `for` that counts up to a
+`length` or `size`, and `map`, `forEach`, `reduce` and their siblings over
+anything iterable, `Promise.all(rows.map(load))` included. These do not count,
+because their number of turns does not follow the data:
+
+- A walk over chunks: a loop variable named `chunk`, `batch` or `page`, an
+  iterable named after them in the plural, or a counter that steps by blocks.
+  `for (const row of batch)` is still one query per row, and is reported.
+- A constant list: an array literal, a tuple, or a `SCREAMING_CASE` name.
+- `while`, and a `for` that counts attempts: pagination and retries.
+
+**An external service with no batch endpoint** leaves nothing to rewrite. Run
+the calls under a concurrency limiter, `rows.map((row) => limit(() =>
+send(row)))`, which the rule accepts. A query under a limiter is still reported,
+since a query can always be written for the whole batch.
+
+**What it cannot see.** An interface or abstract method has no body, so the
+search ends there. A `while` that drains a queue looks like pagination. And it
+cannot know that a list only ever holds three items: that is what an
+`eslint-disable-next-line` with its reason is for.
+
+**On an existing codebase**, `eslint --suppress-all` records today's reports in
+a file and fails only on new ones. Leave this rule out of runs with `--cache`:
+ESLint invalidates a file when that file changes, and here the query may have
+been added in another one.
+
 ## Configuration
 
 ### Overriding thresholds
@@ -1699,7 +1781,7 @@ Spread `tests` in a config block scoped to your spec globs:
 }
 ```
 
-It turns off twelve rules, and the list is a measurement rather than a taste.
+It turns off thirteen rules, and the list is a measurement rather than a taste.
 Over the corpus above, these are the rules that actually report inside test
 files, each for a reason that holds there and nowhere else:
 
@@ -1717,6 +1799,9 @@ files, each for a reason that holds there and nowhere else:
 | `max-params` | 6 | a setup helper |
 | `no-null-return` | 2 | a fixture returns absence |
 | `no-boolean-param` | 1 | `make*(withRefunds: true)` names the case under test |
+| `no-io-in-loop` | 85 | a fixture seeds its few rows one insert at a time |
+
+The `no-io-in-loop` row was measured later, over two services.
 
 What the list leaves out is deliberate. `max-class-fields`, `max-returns`,
 `no-static-members`, `no-interpolated-log-message` and the other class-shape
@@ -1749,7 +1834,7 @@ The package ships a single CommonJS build that is consumable as both
 `require('@tianjos/eslint-plugin-elegant')` and an ESM
 `import elegant from '@tianjos/eslint-plugin-elegant'`. The exported object
 exposes `{ meta, rules, configs }`, where `configs` holds `recommended`,
-`starter`, `tests`, and `off`. All three load paths are exercised against the built output by
+`starter`, `typed`, `tests`, and `off`. All three load paths are exercised against the built output by
 `tests/dist.test.ts`.
 
 ## Prior art

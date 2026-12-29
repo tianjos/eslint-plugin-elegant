@@ -11,8 +11,9 @@ export default [
       parserOptions: {
         ecmaVersion: 'latest',
         sourceType: 'module',
-        // Enable for type-aware native rules if you add any:
-        // project: ['./tsconfig.json'],
+        // Required by `elegant.configs.typed` and by type-aware native rules:
+        // projectService: true,
+        // tsconfigRootDir: import.meta.dirname,
       },
     },
     plugins: { elegant },
@@ -21,6 +22,9 @@ export default [
       // `starter`: same rules, with the four heaviest demoted so the first run
       // gives you a list you can work through.
       ...elegant.configs.recommended.rules,
+      // Queries and external calls that run once per item of a loop. Needs the
+      // type information above:
+      // ...elegant.configs.typed.rules,
       // Override a threshold when a class legitimately needs more surface:
       // 'elegant/max-class-methods': ['warn', { max: 15 }],
       // 'elegant/max-class-dependencies': ['warn', { max: 6, ignore: ['Logger'] }],
@@ -36,7 +40,7 @@ export default [
     },
   },
 
-  // Specs legitimately trip twelve of these rules — a mock asserts a type over a
+  // Specs legitimately trip thirteen of these rules — a mock asserts a type over a
   // partial object, a fixture mirrors a nullable column, a spec narrates. The
   // list is measured, not guessed; see the README.
   {

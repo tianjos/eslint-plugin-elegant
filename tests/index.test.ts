@@ -120,7 +120,7 @@ describe('plugin surface', () => {
     );
   });
 
-  it('offers a tests config that silences the twelve rules specs legitimately trip', () => {
+  it('offers a tests config that silences the thirteen rules specs legitimately trip', () => {
     const tests = plugin.configs.tests.rules ?? {};
 
     expect(Object.keys(tests).sort()).toEqual(
@@ -137,6 +137,7 @@ describe('plugin surface', () => {
         'elegant/no-bare-collection',
         'elegant/no-collection-internals',
         'elegant/no-trivial-constant',
+        'elegant/no-io-in-loop',
       ].sort(),
     );
     expect(Object.values(tests).every((severity) => severity === 'off')).toBe(
@@ -160,11 +161,22 @@ describe('plugin surface', () => {
     }
   });
 
-  it('enables every rule in the recommended config', () => {
-    for (const name of Object.keys(plugin.rules)) {
-      expect(plugin.configs.recommended.rules).toHaveProperty(
-        `elegant/${name}`,
-      );
-    }
+  it('enables every rule in either the recommended or the typed config', () => {
+    const enabled = {
+      ...plugin.configs.recommended.rules,
+      ...plugin.configs.typed.rules,
+    };
+
+    expect(Object.keys(enabled)).toEqual(
+      expect.arrayContaining(
+        Object.keys(plugin.rules).map((name) => `elegant/${name}`),
+      ),
+    );
+  });
+
+  it('keeps rules that need type information out of the recommended config', () => {
+    expect(plugin.configs.recommended.rules).not.toHaveProperty(
+      'elegant/no-io-in-loop',
+    );
   });
 });
