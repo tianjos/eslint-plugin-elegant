@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.14.0](https://github.com/tianjos/eslint-plugin-elegant/compare/v0.13.0...v0.14.0) (2026-12-29)
+
+### Features
+
+* **no-io-in-loop:** report queries and external calls that run once per item ([41df6ff](https://github.com/tianjos/eslint-plugin-elegant/commit/41df6ffe21e912dffa0a44c7b16e9c79c42696fd))
+
 ## [0.13.0](https://github.com/tianjos/eslint-plugin-elegant/compare/v0.12.1...v0.13.0) (2026-10-27)
 
 ### Features
